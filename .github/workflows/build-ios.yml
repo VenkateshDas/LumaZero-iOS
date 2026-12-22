@@ -1,0 +1,56 @@
+name: Build LumaZero iOS IPA
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build unsigned Release app
+        run: |
+          xcodebuild \
+            -project LumaZero.xcodeproj \
+            -scheme LumaZero \
+            -configuration Release \
+            -sdk iphoneos \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            -derivedDataPath build
+
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/LumaZero.app Payload/
+          zip -r LumaZero-unsigned.ipa Payload
+          ls -lh LumaZero-unsigned.ipa
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LumaZero-unsigned-ipa
+          path: LumaZero-unsigned.ipa
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v1.0.0-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" LumaZero-unsigned.ipa \
+            --title "LumaZero iOS $TAG" \
+            --notes "Unsigned iOS IPA built on macOS. Sign and install via AltStore, SideStore, or Sideloadly."
